@@ -1,0 +1,58 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mon Journal de Trading</title><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#123c3a">
+<style>
+:root{--bg:#eef3f1;--card:#fff;--tx:#12211f;--ac:#123c3a;--ok:#127a4a;--ko:#b3362c;--l:#c9d6d2;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1a19;--card:#172725;--tx:#e6efec;--ac:#5fc2ae;--ok:#4ccf8c;--ko:#ff8175;--l:#2d4340;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0 auto;max-width:560px;padding:16px;background:var(--bg);color:var(--tx);font:16px system-ui,sans-serif}
+h1{font-size:20px}h2{font-size:17px;margin-top:24px}
+#net{font-size:38px;font-weight:700}svg{width:100%;height:120px;border-bottom:1px solid var(--l)}
+.s{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:12px 0}.s div,li{background:var(--card);padding:10px;border-radius:8px}
+form{display:grid;grid-template-columns:1fr 1fr;gap:8px}textarea,.w{grid-column:1/-1}
+input,select,textarea,button{font:inherit;padding:10px;border:1px solid var(--l);border-radius:8px;background:var(--card);color:var(--tx);width:100%}
+button{background:var(--ac);color:var(--bg);font-weight:600}
+ul{list-style:none;padding:0}li{margin:8px 0}li button{width:auto;padding:4px 10px;margin-top:6px}
+.p{color:var(--ok)}.n{color:var(--ko)}
+</style></head><body>
+<h1>Mon journal de trading</h1>
+<label>Capital de départ ($)<input id="cap" type="number" step="0.01" min="0" placeholder="Ex : 100"></label>
+<p>Résultat net</p>
+<div id="net">0.00 $</div>
+<svg id="g" viewBox="0 0 300 100" preserveAspectRatio="none"></svg>
+<div class="s" id="st"></div>
+<h2>Ajouter un trade</h2>
+<form id="f">
+<input name="date" type="date" required><input name="paire" placeholder="Paire (XAUUSD)" required>
+<select name="sens"><option>Achat</option><option>Vente</option></select>
+<input name="lot" type="number" step="0.01" min="0.01" placeholder="Lot" required>
+<input class="w" name="res" type="number" step="0.01" placeholder="Résultat en $ (ex : -12.50)" required>
+<select class="w" name="emo"><option>Calme</option><option>Peur</option><option>Avidité</option><option>Revanche</option></select>
+<textarea name="note" placeholder="Pourquoi cette entrée ? Quelle leçon ?"></textarea>
+<button class="w">Enregistrer le trade</button></form>
+<h2>Historique</h2><ul id="h"></ul>
+<button id="ex">Sauvegarder en CSV</button>
+<script>
+const K='journal',$=i=>document.getElementById(i);let T=[];
+try{T=JSON.parse(localStorage.getItem(K))||[]}catch(e){}
+const save=()=>{try{localStorage.setItem(K,JSON.stringify(T))}catch(e){}};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const f=$('f');const today=()=>f.date.value=new Date().toLocaleDateString('en-CA');
+function draw(){
+T.sort((a,b)=>a.date.localeCompare(b.date));
+let c=0,pk=0,dd=0,w=0,g=0,l=0,P=[0];
+T.forEach(t=>{const r=+t.res;c+=r;P.push(c);pk=Math.max(pk,c);dd=Math.max(dd,pk-c);if(r>0){w++;g+=r}else l-=r});
+$('net').textContent=c.toFixed(2)+' $';$('net').className=c<0?'n':'p';
+const mi=Math.min(...P),ra=(Math.max(...P)-mi)||1;
+$('g').innerHTML='<polyline fill="none" stroke="var(--ac)" stroke-width="2" vector-effect="non-scaling-stroke" points="'+P.map((v,i)=>(i*300/(P.length-1||1))+','+(95-(v-mi)*90/ra)).join(' ')+'"/>';
+const k0=+$('cap').value||0;
+$('st').innerHTML=[['Capital actuel',(k0+c).toFixed(2)+' $'],['Total gains',g.toFixed(2)+' $'],['Total pertes',l.toFixed(2)+' $'],['Trades',T.length],['Taux de réussite',T.length?Math.round(w*100/T.length)+' %':'-'],['Profit factor',l?(g/l).toFixed(2):'-'],['Drawdown max',dd.toFixed(2)+' $']].map(x=>'<div>'+x[0]+'<br><b>'+x[1]+'</b></div>').join('');
+$('h').innerHTML=T.length?T.map((t,i)=>`<li>${esc(t.date)}, <b>${esc(t.paire)}</b>, ${esc(t.sens)} ${esc(t.lot)} : <b class="${t.res<0?'n':'p'}">${esc(t.res)} $</b><br><small>${esc(t.emo)}. ${esc(t.note)}</small><br><button data-i="${i}">Supprimer</button></li>`).reverse().join(''):'<li>Ajoute ton premier trade ci-dessus.</li>';
+}
+f.onsubmit=e=>{e.preventDefault();const t=Object.fromEntries(new FormData(f));t.paire=t.paire.toUpperCase();T.push(t);save();f.reset();today();draw()};
+let arm;$('h').onclick=e=>{const b=e.target;if(!b.dataset.i)return;if(arm!==b){arm=b;b.textContent='Toucher encore pour supprimer';return}T.splice(b.dataset.i,1);save();draw()};
+$('ex').onclick=()=>{const k=['date','paire','sens','lot','res','emo','note'];const csv=[k.join(';'),...T.map(t=>k.map(x=>'"'+String(t[x]).replace(/"/g,'""')+'"').join(';'))].join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));a.download='journal.csv';a.click()};
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+try{$('cap').value=localStorage.getItem('capital')||''}catch(e){}
+$('cap').oninput=()=>{try{localStorage.setItem('capital',$('cap').value)}catch(e){};draw()};
+today();draw();
+</script></body></html>
